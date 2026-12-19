@@ -19,7 +19,7 @@ import {
 import { autoPush } from "@/lib/github-backup";
 import { stopRest, useNow, useRest } from "@/lib/rest-timer";
 import { useActivePins, useCatalog, useSettings } from "@/lib/hooks";
-import { computeTiming, findPRs, fmtKg, groupSets, statsOf } from "@/lib/training";
+import { computeTiming, fmtDoneSets, findPRs, fmtKg, groupSets, statsOf } from "@/lib/training";
 import { SMALL_GROUPS } from "@/lib/muscles";
 import { fmtDate, fmtDuration, fmtMinutes } from "@/lib/dates";
 import { ExerciseCard } from "@/components/ExerciseCard";
@@ -80,7 +80,7 @@ function SessionPage() {
         <div className="flex-1 min-w-0">
           <h1 className="font-semibold text-[18px] truncate">{template?.name ?? "treino livre"}</h1>
           <div className="label">
-            {fmtDate(session.date)} · {done} séries feitas{session.endedAt ? " · finalizado" : ""}
+            {fmtDate(session.date)} · {fmtDoneSets(done)}{session.endedAt ? " · finalizado" : ""}
           </div>
         </div>
         <SessionClock session={session} sets={sets} />

@@ -1,5 +1,8 @@
 import type { Exercise, Session, WorkSet } from "./types";
 
+/** "1 série feita" · "3 séries feitas" */
+export const fmtDoneSets = (n: number) => (n === 1 ? "1 série feita" : `${n} séries feitas`);
+
 /** Formata carga: 62,5 · 60 · 1,25 */
 export function fmtKg(n: number | null | undefined): string {
   if (n == null) return "–";

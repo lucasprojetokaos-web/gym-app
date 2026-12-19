@@ -7,7 +7,7 @@ import { createSession, hasUnsavedData } from "@/lib/actions";
 import { useLastBackup } from "@/lib/device";
 import { useSettings } from "@/lib/hooks";
 import { daysBetween, fmtDate, todayYmd } from "@/lib/dates";
-import { byPosition, sessionOrder } from "@/lib/training";
+import { byPosition, fmtDoneSets, sessionOrder } from "@/lib/training";
 import { PageHeader } from "@/components/ui";
 
 export const Route = createFileRoute("/")({ component: Hub });
@@ -55,7 +55,7 @@ function Hub() {
           <div className="flex-1 min-w-0">
             <div className="font-semibold text-[17px]">continuar {templateName(s.templateId) ?? "treino livre"}</div>
             <div className="label mt-0.5">
-              {fmtDate(s.date)} · {data.counts.get(s.id) ?? 0} séries feitas
+              {fmtDate(s.date)} · {fmtDoneSets(data.counts.get(s.id) ?? 0)}
             </div>
           </div>
           <ChevronRight className="text-muted-foreground" />

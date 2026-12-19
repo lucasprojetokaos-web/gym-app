@@ -124,7 +124,7 @@ test("funciona offline depois de aberto uma vez", async ({ page, context, browse
   await page.getByLabel("carga da série 1").fill("50");
   await page.getByLabel("repetições da série 1").fill("10");
   await page.getByRole("button", { name: "concluir série 1" }).click();
-  await expect(page.getByText("1 séries feitas")).toBeVisible();
+  await expect(page.getByText("1 série feita")).toBeVisible();
   await context.setOffline(false);
 });
 
