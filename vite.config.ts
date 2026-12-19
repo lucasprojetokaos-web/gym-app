@@ -7,7 +7,7 @@ import { VitePWA } from "vite-plugin-pwa";
 import { fileURLToPath, URL } from "node:url";
 
 export default defineConfig({
-  // Caminhos relativos: o mesmo build serve em /, em /gym-logbook/ (GitHub Pages) ou localmente.
+  // Caminhos relativos: o mesmo build serve em /, em /gym-app/ (GitHub Pages) ou localmente.
   base: "./",
   plugins: [
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
@@ -17,8 +17,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg", "apple-touch-icon.png"],
       manifest: {
-        name: "LOG // TREINO",
-        short_name: "LOG//TREINO",
+        name: "Academy Of Weights",
+        short_name: "AOW",
         description: "Registro pessoal de treino de musculação",
         lang: "pt-BR",
         start_url: "./",

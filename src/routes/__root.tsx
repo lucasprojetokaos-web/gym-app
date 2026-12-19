@@ -43,7 +43,8 @@ function Root() {
     <div className="md:flex md:min-h-dvh">
       <nav className="hidden md:flex md:flex-col md:w-56 md:shrink-0 md:border-r md:p-4 md:gap-1 md:sticky md:top-0 md:h-dvh" aria-label="principal">
         <div className="mono font-bold tracking-widest px-3 py-4 mb-2">
-          LOG <span className="text-primary">//</span> TREINO
+          A<span className="text-primary">O</span>W
+          <div className="label normal-case tracking-normal font-normal mt-0.5">academy of weights</div>
         </div>
         {NAV.map((n) => (
           <Link key={n.to} to={n.to} className="rail-link" data-active={isActive(n)}>

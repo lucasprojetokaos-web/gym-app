@@ -1,4 +1,4 @@
-# LOG // TREINO
+# Academy Of Weights (AOW)
 
 App pessoal de registro de musculação. Funciona **offline**, guarda tudo **no próprio aparelho** e não depende de servidor, conta ou banco de dados pago.
 

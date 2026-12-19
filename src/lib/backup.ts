@@ -32,7 +32,7 @@ export async function exportBackup(): Promise<Backup> {
   return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), data };
 }
 
-export const backupFileName = (d = new Date()) => `gym-logbook-backup-${toYmd(d)}.json`;
+export const backupFileName = (d = new Date()) => `aow-backup-${toYmd(d)}.json`;
 
 export interface ImportSummary {
   sessions: number;

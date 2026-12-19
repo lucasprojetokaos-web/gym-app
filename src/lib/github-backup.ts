@@ -26,7 +26,7 @@ export function getGithubConfig(): GithubConfig | null {
 }
 
 export function saveGithubConfig(c: GithubConfig | null) {
-  if (c) localStorage.setItem(KEY, JSON.stringify({ ...c, repo: c.repo.trim(), path: c.path.trim() || "gym-logbook-backup.json" }));
+  if (c) localStorage.setItem(KEY, JSON.stringify({ ...c, repo: c.repo.trim(), path: c.path.trim() || "aow-backup.json" }));
   else localStorage.removeItem(KEY);
 }
 

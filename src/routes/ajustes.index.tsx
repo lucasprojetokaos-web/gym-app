@@ -143,7 +143,7 @@ function SettingsPage() {
 }
 
 function GithubSection() {
-  const [cfg, setCfg] = useState(() => getGithubConfig() ?? { token: "", repo: "", path: "gym-logbook-backup.json" });
+  const [cfg, setCfg] = useState(() => getGithubConfig() ?? { token: "", repo: "", path: "aow-backup.json" });
   const [configured, setConfigured] = useState(() => !!getGithubConfig());
   const [busy, setBusy] = useState(false);
   const [restore, setRestore] = useState(false);
