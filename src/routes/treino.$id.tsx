@@ -2,14 +2,12 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, ClipboardList, GripVertical, MoreHorizontal, Pin, Plus, Save, Trash2, Trophy } from "lucide-react";
+import { ArrowLeft, ClipboardList, GripVertical, MoreHorizontal, Plus, Save, Trash2, Trophy } from "lucide-react";
 import { db } from "@/lib/db";
 import {
   addExercise,
-  addPinned,
   applyTemplate,
   deleteSession,
-  dismissPinned,
   exerciseContext,
   finishSession,
   reopenSession,
@@ -20,14 +18,16 @@ import {
 } from "@/lib/actions";
 import { autoPush } from "@/lib/github-backup";
 import { stopRest, useNow, useRest } from "@/lib/rest-timer";
-import { useCatalog } from "@/lib/hooks";
-import { computeTiming, findPRs, fmtKg, groupSets, isWork } from "@/lib/training";
+import { useActivePins, useCatalog, useSettings } from "@/lib/hooks";
+import { computeTiming, findPRs, fmtKg, groupSets, statsOf } from "@/lib/training";
+import { SMALL_GROUPS } from "@/lib/muscles";
 import { fmtDate, fmtDuration, fmtMinutes } from "@/lib/dates";
 import { ExerciseCard } from "@/components/ExerciseCard";
 import { ExercisePicker } from "@/components/ExercisePicker";
 import { DragHandle, SortableList, SortableRow } from "@/components/SortableList";
 import { Confirm, Sheet, TextArea, undoToast } from "@/components/ui";
-import type { Exercise } from "@/lib/types";
+import type { Exercise, Session, WorkSet } from "@/lib/types";
+import { PinForm, PinnedBanners } from "@/components/Pins";
 
 export const Route = createFileRoute("/treino/$id")({ component: SessionPage });
 
@@ -35,19 +35,18 @@ function SessionPage() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
   const catalog = useCatalog();
+  const settings = useSettings();
   const data = useLiveQuery(async () => {
     const session = await db.sessions.get(id);
     if (!session) return { session: null } as const;
-    const [exercises, sets, template, templatePins] = await Promise.all([
+    const [exercises, sets, template] = await Promise.all([
       db.exercises.where("sessionId").equals(id).sortBy("position"),
       db.sets.where("sessionId").equals(id).toArray(),
       session.templateId ? db.templates.get(session.templateId) : undefined,
-      session.templateId
-        ? db.pinned.where("[scope+target]").equals(["template", session.templateId]).filter((p) => p.active).toArray()
-        : [],
     ]);
-    return { session, exercises, sets, template, templatePins };
+    return { session, exercises, sets, template };
   }, [id]);
+  const templatePins = useActivePins("template", data?.session?.templateId ?? null);
   const [rirFor, setRirFor] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -63,7 +62,7 @@ function SessionPage() {
       </div>
     );
   }
-  const { session, exercises, sets, template, templatePins } = data;
+  const { session, exercises, sets, template } = data;
   const done = sets.filter((s) => s.completedAt != null).length;
 
   const move = (i: number, dir: -1 | 1) => {
@@ -88,13 +87,11 @@ function SessionPage() {
         <button className="icon-btn" onClick={() => setMenu(true)} aria-label="opções do treino"><MoreHorizontal size={22} /></button>
       </header>
 
-      {templatePins.filter((p) => p.sourceSessionId !== session.id).map((p) => (
-        <div key={p.id} className="flex items-start gap-2 rounded-lg border border-rir/50 bg-rir/10 px-3 py-2 mb-3 text-rir text-[15px]">
-          <Pin size={16} className="mt-0.5 shrink-0" />
-          <span className="flex-1">{p.text}</span>
-          <button className="label !text-rir underline" onClick={() => dismissPinned(p.id)}>ok, feito</button>
+      {templatePins.length > 0 && (
+        <div className="flex flex-col gap-1.5 mb-3">
+          <PinnedBanners pins={templatePins} sessionId={session.id} />
         </div>
-      ))}
+      )}
 
       <div className="flex flex-col gap-3">
         {exercises.map((ex, i) => (
@@ -104,6 +101,8 @@ function SessionPage() {
             sets={setsByExercise.get(ex.id) ?? []}
             session={session}
             catalog={catalog.get(ex.nameKey)}
+            step={SMALL_GROUPS.includes(catalog.get(ex.nameKey)?.group ?? "other") ? settings.stepSmall : settings.stepBig}
+            restDefault={settings.restDefault}
             index={i}
             count={exercises.length}
             onMove={(dir) => move(i, dir)}
@@ -144,15 +143,15 @@ function SessionPage() {
           onFinished={() => navigate({ to: "/" })}
           session={session}
           exercises={exercises}
+          sets={sets}
           setsByExercise={setsByExercise}
-          hasTemplate={!!session.templateId}
         />
       )}
     </div>
   );
 }
 
-function SessionClock({ session, sets }: { session: { startedAt: number | null; endedAt: number | null }; sets: import("@/lib/types").WorkSet[] }) {
+function SessionClock({ session, sets }: { session: Session; sets: WorkSet[] }) {
   const now = useNow(1000);
   const t = computeTiming(session, sets, now);
   if (t.start == null) return null;
@@ -171,8 +170,6 @@ function SessionMenu({ onClose, sessionId, date, note, templateId, exercises, on
   const templates = useLiveQuery(() => db.templates.orderBy("position").toArray(), [], []);
   const [confirm, setConfirm] = useState(false);
   const [planName, setPlanName] = useState("");
-  const [pin, setPin] = useState("");
-  const [order, setOrder] = useState(exercises);
 
   return (
     <Sheet open onClose={onClose} title="treino">
@@ -187,29 +184,26 @@ function SessionMenu({ onClose, sessionId, date, note, templateId, exercises, on
         </div>
 
         {templateId && (
-          <form onSubmit={(e) => { e.preventDefault(); void addPinned("template", templateId, pin, sessionId); setPin(""); toast("lembrete salvo para o próximo treino deste plano"); }}>
-            <label className="label block mb-1.5" htmlFor="s-pin">lembrar no próximo treino deste plano</label>
-            <div className="flex gap-2">
-              <input id="s-pin" className="field" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="ex.: chegar 10 min antes" />
-              <button className="btn" disabled={!pin.trim()}><Pin size={16} /></button>
-            </div>
-          </form>
+          <PinForm
+            scope="template"
+            target={templateId}
+            sessionId={sessionId}
+            label="lembrar no próximo treino deste plano"
+            placeholder="ex.: chegar 10 min antes"
+            onSaved={() => toast("lembrete salvo para o próximo treino deste plano")}
+          />
         )}
 
-        {order.length > 1 && (
+        {exercises.length > 1 && (
           <div>
             <span className="label block mb-1.5">ordem dos exercícios (arraste)</span>
-            <SortableList
-              items={order}
-              onReorder={(next) => { setOrder(next); void reorder("exercises", next.map((e) => e.id)); }}
-              className="flex flex-col gap-1"
-            >
-              {order.map((e) => (
+            <SortableList items={exercises} onReorder={(ids) => reorder("exercises", ids)} className="flex flex-col gap-1">
+              {(e) => (
                 <SortableRow key={e.id} id={e.id} className="flex items-center gap-1 rounded-lg border bg-background pr-3">
                   <DragHandle label={`arrastar ${e.name}`}><GripVertical size={18} /></DragHandle>
                   <span className="truncate">{e.name}</span>
                 </SortableRow>
-              ))}
+              )}
             </SortableList>
           </div>
         )}
@@ -254,31 +248,27 @@ function SessionMenu({ onClose, sessionId, date, note, templateId, exercises, on
   );
 }
 
-function FinishSheet({ onClose, onFinished, session, exercises, setsByExercise, hasTemplate }: {
+function FinishSheet({ onClose, onFinished, session, exercises, sets, setsByExercise }: {
   onClose: () => void;
   onFinished: () => void;
-  session: import("@/lib/types").Session;
+  session: Session;
   exercises: Exercise[];
-  setsByExercise: Map<string, import("@/lib/types").WorkSet[]>;
-  hasTemplate: boolean;
+  sets: WorkSet[];
+  setsByExercise: Map<string, WorkSet[]>;
 }) {
   const rest = useRest();
-  const allSets = exercises.flatMap((e) => setsByExercise.get(e.id) ?? []);
-  const timing = computeTiming({ ...session, endedAt: Date.now() }, allSets);
-  const work = allSets.filter(isWork);
-  const pending = allSets.filter((s) => s.completedAt == null).length;
-  const tonnage = work.reduce((t, s) => t + (s.weight ?? 0) * (s.reps ?? 0), 0);
+  const timing = computeTiming({ ...session, endedAt: Date.now() }, sets);
+  const { sets: work, tonnage } = statsOf(sets);
+  const pending = sets.filter((s) => s.completedAt == null).length;
   const prs = useLiveQuery(async () => {
-    const out: { name: string; text: string }[] = [];
-    for (const ex of exercises) {
-      const ctx = await exerciseContext(ex.nameKey, session);
-      const sets = setsByExercise.get(ex.id) ?? [];
-      for (const [setId, kinds] of findPRs(sets, ctx.best)) {
-        const s = sets.find((x) => x.id === setId)!;
-        out.push({ name: ex.name, text: `${fmtKg(s.weight)} kg × ${s.reps}${kinds.includes("e1rm") ? " (melhor 1RM estimado)" : " (maior carga)"}` });
-      }
-    }
-    return out;
+    const contexts = await Promise.all(exercises.map((ex) => exerciseContext(ex.nameKey, session)));
+    return exercises.flatMap((ex, i) => {
+      const exSets = setsByExercise.get(ex.id) ?? [];
+      return [...findPRs(exSets, contexts[i].best)].map(([setId, kinds]) => {
+        const s = exSets.find((x) => x.id === setId)!;
+        return { name: ex.name, text: `${fmtKg(s.weight)} kg × ${s.reps}${kinds.includes("e1rm") ? " (melhor 1RM estimado)" : " (maior carga)"}` };
+      });
+    });
   }, [exercises, setsByExercise]);
   const [improvement, setImprovement] = useState(session.improvement);
   const [planName, setPlanName] = useState("");
@@ -339,7 +329,7 @@ function FinishSheet({ onClose, onFinished, session, exercises, setsByExercise, 
       <label className="label block mb-1.5" htmlFor="f-imp">o que melhorar no próximo</label>
       <textarea id="f-imp" className="field mb-4" rows={2} value={improvement} onChange={(e) => setImprovement(e.target.value)} placeholder="ex.: descansar menos no supino" />
 
-      {!hasTemplate && (
+      {!session.templateId && (
         <>
           <label className="label block mb-1.5" htmlFor="f-plan">salvar como plano (opcional)</label>
           <input id="f-plan" className="field mb-4" value={planName} onChange={(e) => setPlanName(e.target.value)} placeholder="nome do plano" />

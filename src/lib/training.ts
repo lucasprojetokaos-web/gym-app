@@ -63,28 +63,35 @@ export interface HistoryPoint extends ExerciseStats {
   createdAt: number;
 }
 
+export const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position;
+
 /** Ordem cronológica das sessões: data e, no mesmo dia, criação. */
 export const sessionOrder = (a: { date: string; createdAt: number }, b: { date: string; createdAt: number }) =>
   a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt;
 
-/** Histórico de um exercício (por nome), do mais antigo ao mais recente, só sessões com séries que contam. */
-export function exerciseHistory(
-  key: string,
+/**
+ * Histórico de todos os exercícios, por nome, numa única passada:
+ * do mais antigo ao mais recente, só sessões com séries que contam.
+ */
+export function exerciseHistories(
   sessions: Session[],
   exercises: Exercise[],
   setsByExercise: Map<string, WorkSet[]>,
-): HistoryPoint[] {
+): Map<string, HistoryPoint[]> {
   const sessionById = new Map(sessions.map((s) => [s.id, s]));
-  const points: HistoryPoint[] = [];
+  const out = new Map<string, HistoryPoint[]>();
   for (const ex of exercises) {
-    if (ex.nameKey !== key) continue;
     const session = sessionById.get(ex.sessionId);
     if (!session) continue;
     const stats = statsOf(setsByExercise.get(ex.id) ?? []);
     if (stats.sets.length === 0) continue;
-    points.push({ ...stats, sessionId: session.id, exerciseId: ex.id, date: session.date, createdAt: session.createdAt });
+    const point = { ...stats, sessionId: session.id, exerciseId: ex.id, date: session.date, createdAt: session.createdAt };
+    const list = out.get(ex.nameKey);
+    if (list) list.push(point);
+    else out.set(ex.nameKey, [point]);
   }
-  return points.sort(sessionOrder);
+  for (const list of out.values()) list.sort(sessionOrder);
+  return out;
 }
 
 export type PrKind = "e1rm" | "weight";
@@ -186,6 +193,6 @@ export function groupSets(sets: WorkSet[]): Map<string, WorkSet[]> {
     if (list) list.push(s);
     else map.set(s.exerciseId, [s]);
   }
-  for (const list of map.values()) list.sort((a, b) => a.position - b.position);
+  for (const list of map.values()) list.sort(byPosition);
   return map;
 }

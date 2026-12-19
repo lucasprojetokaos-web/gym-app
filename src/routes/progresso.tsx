@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChevronLeft, ChevronRight, Trophy } from "lucide-react";
 import { useAllData, useCatalog } from "@/lib/hooks";
-import { computeTiming, exerciseHistory, fmtKg, isWork, type HistoryPoint } from "@/lib/training";
+import { computeTiming, exerciseHistories, fmtKg, isWork, type HistoryPoint } from "@/lib/training";
 import { LEVEL_LABEL, MUSCLE_GROUPS, MUSCLE_LABEL, computeVolume, fmtSets, volumeLevel, type MuscleGroup, type VolumeLevel } from "@/lib/muscles";
 import { addDays, fmtDate, fmtMinutes, fmtShort, todayYmd, weekRange } from "@/lib/dates";
 import { BodyMap } from "@/components/BodyMap";
@@ -28,9 +28,9 @@ function Progress() {
     <div className="page max-w-5xl">
       <PageHeader title="progresso" />
       <div className="seg mb-4 max-w-md" role="tablist">
-        {(["exercicio", "volume", "tempo"] as Tab[]).map((t) => (
+        {(Object.keys(TAB_LABEL) as Tab[]).map((t) => (
           <button key={t} role="tab" aria-selected={aba === t} data-active={aba === t} onClick={() => navigate({ search: (s) => ({ ...s, aba: t === "exercicio" ? undefined : t }), replace: true })}>
-            {t === "exercicio" ? "exercício" : t === "volume" ? "volume" : "duração"}
+            {TAB_LABEL[t]}
           </button>
         ))}
       </div>
@@ -43,6 +43,8 @@ function Progress() {
 
 type Metric = "e1rm" | "maxWeight" | "tonnage";
 const METRIC_LABEL: Record<Metric, string> = { e1rm: "1RM estimado", maxWeight: "carga máx.", tonnage: "volume (kg×reps)" };
+const METRIC_SHORT: Record<Metric, string> = { e1rm: "1RM est.", maxWeight: "carga", tonnage: "volume" };
+const TAB_LABEL: Record<Tab, string> = { exercicio: "exercício", volume: "volume", tempo: "duração" };
 
 function ExerciseTab() {
   const all = useAllData();
@@ -59,7 +61,8 @@ function ExerciseTab() {
   }, [all, catalog]);
 
   const key = ex && options.some((o) => o.key === ex) ? ex : options[0]?.key;
-  const history = useMemo(() => (all && key ? exerciseHistory(key, all.sessions, all.exercises, all.setsByExercise) : []), [all, key]);
+  const histories = useMemo(() => (all ? exerciseHistories(all.sessions, all.exercises, all.setsByExercise) : null), [all]);
+  const history = (key && histories?.get(key)) || [];
 
   if (!all) return null;
   if (options.length === 0) return <Empty>Conclua algumas séries válidas para ver a evolução de cada exercício.</Empty>;
@@ -79,7 +82,7 @@ function ExerciseTab() {
         </select>
         <div className="seg">
           {(Object.keys(METRIC_LABEL) as Metric[]).map((m) => (
-            <button key={m} data-active={metric === m} onClick={() => setMetric(m)}>{m === "e1rm" ? "1RM est." : m === "maxWeight" ? "carga" : "volume"}</button>
+            <button key={m} data-active={metric === m} onClick={() => setMetric(m)}>{METRIC_SHORT[m]}</button>
           ))}
         </div>
         <div className="card p-3 pt-4">
@@ -160,7 +163,7 @@ function VolumeTab() {
       if (!inWeek.has(e.sessionId)) continue;
       for (const s of all.setsByExercise.get(e.id) ?? []) if (isWork(s)) keys.push(e.nameKey);
     }
-    const info = new Map([...catalog.values()].map((c) => [c.key, c]));
+    const info = new Map(catalog);
     for (const e of all.exercises) if (!info.has(e.nameKey)) info.set(e.nameKey, { key: e.nameKey, name: e.name, group: "other", secondaries: [], archived: false });
     return { ...computeVolume(keys, info), sets: keys.length, sessions: inWeek.size };
   }, [all, catalog, start, end]);
@@ -229,10 +232,8 @@ function TimeTab() {
   const all = useAllData();
   const data = useMemo(() => {
     if (!all) return [];
-    const setsBySession = new Map<string, import("@/lib/types").WorkSet[]>();
-    for (const s of all.sets) setsBySession.set(s.sessionId, [...(setsBySession.get(s.sessionId) ?? []), s]);
     return all.sessions
-      .map((s) => ({ date: fmtShort(s.date), min: Math.round(computeTiming(s, setsBySession.get(s.id) ?? []).total / 60), ended: s.endedAt != null }))
+      .map((s) => ({ date: fmtShort(s.date), min: Math.round(computeTiming(s, all.setsBySession.get(s.id) ?? []).total / 60), ended: s.endedAt != null }))
       .filter((d) => d.min > 0 && d.ended)
       .slice(-30);
   }, [all]);

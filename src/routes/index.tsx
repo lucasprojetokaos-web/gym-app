@@ -4,9 +4,10 @@ import { useState } from "react";
 import { ChevronRight, Play, Plus, Share, X } from "lucide-react";
 import { db } from "@/lib/db";
 import { createSession, hasUnsavedData } from "@/lib/actions";
+import { useLastBackup } from "@/lib/device";
 import { useSettings } from "@/lib/hooks";
 import { daysBetween, fmtDate, todayYmd } from "@/lib/dates";
-import { sessionOrder } from "@/lib/training";
+import { byPosition, sessionOrder } from "@/lib/training";
 import { PageHeader } from "@/components/ui";
 
 export const Route = createFileRoute("/")({ component: Hub });
@@ -25,8 +26,10 @@ function Hub() {
       if (s.completedAt != null) counts.set(s.sessionId, (counts.get(s.sessionId) ?? 0) + 1);
     }
     const names = new Map<string, string[]>();
-    for (const te of templateExercises.sort((a, b) => a.position - b.position)) {
-      names.set(te.templateId, [...(names.get(te.templateId) ?? []), te.name]);
+    for (const te of templateExercises.sort(byPosition)) {
+      const list = names.get(te.templateId);
+      if (list) list.push(te.name);
+      else names.set(te.templateId, [te.name]);
     }
     const lastUse = new Map<string, string>();
     for (const s of sessions) if (s.templateId && (lastUse.get(s.templateId) ?? "") < s.date) lastUse.set(s.templateId, s.date);
@@ -113,8 +116,9 @@ function InstallHint() {
 
 function BackupReminder() {
   const settings = useSettings();
-  const pending = useLiveQuery(() => hasUnsavedData(settings.lastBackupAt), [settings.lastBackupAt], false);
-  const days = settings.lastBackupAt ? Math.floor((Date.now() - settings.lastBackupAt) / 86_400_000) : null;
+  const lastBackup = useLastBackup();
+  const pending = useLiveQuery(() => hasUnsavedData(lastBackup), [lastBackup], false);
+  const days = lastBackup ? Math.floor((Date.now() - lastBackup) / 86_400_000) : null;
   if (!pending || (days != null && days < settings.backupReminderDays)) return null;
   return (
     <Link to="/ajustes" className="card p-4 mb-3 flex items-center gap-3 border-rir/60">

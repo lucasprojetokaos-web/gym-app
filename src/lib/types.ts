@@ -62,6 +62,8 @@ export interface CatalogEntry {
   group: MuscleGroup;
   secondaries: Secondary[];
   archived: boolean;
+  /** Último descanso escolhido para este exercício (segundos). */
+  restSeconds?: number;
 }
 
 export interface Template {

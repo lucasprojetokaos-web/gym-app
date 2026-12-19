@@ -59,3 +59,6 @@ export function fmtMinutes(secs: number): string {
   const m = Math.round(secs / 60);
   return m >= 60 ? `${Math.floor(m / 60)}h${pad(m % 60)}` : `${m} min`;
 }
+
+/** Duração curta de descanso: "45s", "1:30". */
+export const fmtRest = (secs: number) => (secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}:${pad(secs % 60)}`);

@@ -1,7 +1,7 @@
-import { db, nameKey, uid } from "./db";
+import { cleanName, db, nameKey, uid } from "./db";
 import { todayYmd } from "./dates";
 import { suggestMuscleGroup, suggestSecondaryGroup } from "./muscles";
-import { groupSets, sessionOrder, statsOf } from "./training";
+import { byPosition, groupSets, sessionOrder, statsOf } from "./training";
 import type { Exercise, PinnedNote, Session, SetKind, Template, TemplateExercise, TemplateSet, WorkSet } from "./types";
 
 const now = () => Date.now();
@@ -14,7 +14,6 @@ export const DEFAULT_SETTINGS = {
   stepBig: 2.5,
   stepSmall: 1,
   backupReminderDays: 7,
-  lastBackupAt: 0,
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 
@@ -27,13 +26,11 @@ export async function getSettings(): Promise<Settings> {
 
 export const setSetting = <K extends keyof Settings>(key: K, value: Settings[K]) => db.settings.put({ key, value });
 
-const restKey = (key: string) => `rest:${key}`;
-export async function restFor(exerciseKey: string): Promise<number> {
-  const row = await db.settings.get(restKey(exerciseKey));
-  if (typeof row?.value === "number" && row.value > 0) return row.value;
-  return (await getSettings()).restDefault;
+/** Descanso do exercício (último escolhido) ou o padrão. */
+export async function restFor(exerciseKey: string, restDefault: number): Promise<number> {
+  return (await db.catalog.get(exerciseKey))?.restSeconds || restDefault;
 }
-export const rememberRest = (exerciseKey: string, secs: number) => db.settings.put({ key: restKey(exerciseKey), value: secs });
+export const rememberRest = (exerciseKey: string, secs: number) => db.catalog.update(exerciseKey, { restSeconds: secs });
 
 // ---------- catálogo ----------
 
@@ -49,7 +46,7 @@ export async function ensureCatalog(name: string) {
   const secondary = suggestSecondaryGroup(name);
   await db.catalog.put({
     key,
-    name: name.trim().replace(/\s+/g, " "),
+    name: cleanName(name),
     group: suggestMuscleGroup(name),
     secondaries: secondary ? [{ group: secondary, factor: 0.5 }] : [],
     archived: false,
@@ -61,7 +58,7 @@ export async function ensureCatalog(name: string) {
  * existir, os dois viram um só (a classificação do nome de destino é mantida).
  */
 export async function renameEverywhere(oldKey: string, newName: string) {
-  const name = newName.trim().replace(/\s+/g, " ");
+  const name = cleanName(newName);
   const key = nameKey(name);
   if (!key) return;
   await db.transaction("rw", [db.catalog, db.exercises, db.templateExercises, db.pinned], async () => {
@@ -99,7 +96,7 @@ export async function createSession(templateId: string | null = null): Promise<s
 /** Copia exercícios e séries-alvo de um plano para a sessão, numa única transação. */
 export async function applyTemplate(templateId: string, sessionId: string) {
   await db.transaction("rw", [db.exercises, db.sets, db.templateExercises, db.templateSets, db.catalog, db.sessions], async () => {
-    const tExercises = (await db.templateExercises.where("templateId").equals(templateId).toArray()).sort((a, b) => a.position - b.position);
+    const tExercises = (await db.templateExercises.where("templateId").equals(templateId).toArray()).sort(byPosition);
     let position = await db.exercises.where("sessionId").equals(sessionId).count();
     const session = await db.sessions.get(sessionId);
     if (session && !session.templateId) await db.sessions.update(sessionId, { templateId });
@@ -117,7 +114,7 @@ export async function applyTemplate(templateId: string, sessionId: string) {
         createdAt: now(),
       });
       await ensureCatalog(te.name);
-      const tSets = (await db.templateSets.where("templateExerciseId").equals(te.id).toArray()).sort((a, b) => a.position - b.position);
+      const tSets = (await db.templateSets.where("templateExerciseId").equals(te.id).toArray()).sort(byPosition);
       await db.sets.bulkAdd(
         tSets.map((ts, i) => newSet(exerciseId, sessionId, i, { weight: ts.weight, reps: ts.reps, kind: ts.kind })),
       );
@@ -171,10 +168,11 @@ export interface ExerciseContext {
 }
 
 export async function exerciseContext(key: string, before: Pick<Session, "id" | "date" | "createdAt">): Promise<ExerciseContext> {
-  const exercises = await db.exercises.where("nameKey").equals(key).toArray();
+  // A sessão atual fica de fora da leitura: assim, mudanças nela não refazem esta consulta.
+  const exercises = (await db.exercises.where("nameKey").equals(key).toArray()).filter((e) => e.sessionId !== before.id);
   const sessions = new Map((await db.sessions.bulkGet(exercises.map((e) => e.sessionId))).filter(Boolean).map((s) => [s!.id, s!]));
   const prior = exercises
-    .filter((e) => e.sessionId !== before.id && sessions.has(e.sessionId) && sessionOrder(sessions.get(e.sessionId)!, before) < 0)
+    .filter((e) => sessions.has(e.sessionId) && sessionOrder(sessions.get(e.sessionId)!, before) < 0)
     .sort((a, b) => sessionOrder(sessions.get(b.sessionId)!, sessions.get(a.sessionId)!));
   const bySet = groupSets(await db.sets.where("exerciseId").anyOf(prior.map((e) => e.id)).toArray());
   let prev: WorkSet[] = [];
@@ -212,7 +210,7 @@ export async function addExercise(sessionId: string, name: string): Promise<stri
     await db.exercises.add({
       id,
       sessionId,
-      name: name.trim().replace(/\s+/g, " "),
+      name: cleanName(name),
       nameKey: key,
       note: "",
       position,
@@ -232,7 +230,7 @@ export async function addExercise(sessionId: string, name: string): Promise<stri
 }
 
 export async function renameExercise(id: string, name: string) {
-  const clean = name.trim().replace(/\s+/g, " ");
+  const clean = cleanName(name);
   if (!clean) return;
   await db.transaction("rw", [db.exercises, db.catalog], async () => {
     await db.exercises.update(id, { name: clean, nameKey: nameKey(clean) });
@@ -293,7 +291,7 @@ function newSet(
 export async function addSet(exerciseId: string) {
   const ex = await db.exercises.get(exerciseId);
   if (!ex) return;
-  const sets = (await db.sets.where("exerciseId").equals(exerciseId).toArray()).sort((a, b) => a.position - b.position);
+  const sets = (await db.sets.where("exerciseId").equals(exerciseId).toArray()).sort(byPosition);
   const last = sets.at(-1);
   await db.sets.add(
     newSet(exerciseId, ex.sessionId, (last?.position ?? -1) + 1, { weight: last?.weight, reps: last?.reps, kind: last && last.kind !== "warmup" ? last.kind : "valid" }),
@@ -306,7 +304,7 @@ export const updateSet = (id: string, patch: Partial<WorkSet>) => db.sets.update
  * Marca/desmarca a série. Na primeira conclusão do treino, define o início:
  * a criação da sessão, se recente, ou um minuto antes (treino criado com antecedência).
  */
-export async function toggleComplete(id: string): Promise<boolean> {
+export async function toggleComplete(id: string, fill: Partial<Pick<WorkSet, "weight" | "reps">> = {}): Promise<boolean> {
   return db.transaction("rw", [db.sets, db.sessions], async () => {
     const set = await db.sets.get(id);
     if (!set) return false;
@@ -315,7 +313,12 @@ export async function toggleComplete(id: string): Promise<boolean> {
       return false;
     }
     const t = now();
-    await db.sets.update(id, { completedAt: t });
+    // Campos vazios são preenchidos com os valores sugeridos (os do placeholder).
+    await db.sets.update(id, {
+      completedAt: t,
+      ...(set.weight == null && fill.weight != null ? { weight: fill.weight } : {}),
+      ...(set.reps == null && fill.reps != null ? { reps: fill.reps } : {}),
+    });
     const session = await db.sessions.get(set.sessionId);
     if (session && session.startedAt == null) {
       const recent = t - session.createdAt < 20 * 60_000;
@@ -338,7 +341,7 @@ export async function moveSet(id: string, dir: -1 | 1) {
   await db.transaction("rw", db.sets, async () => {
     const set = await db.sets.get(id);
     if (!set) return;
-    const list = (await db.sets.where("exerciseId").equals(set.exerciseId).toArray()).sort((a, b) => a.position - b.position);
+    const list = (await db.sets.where("exerciseId").equals(set.exerciseId).toArray()).sort(byPosition);
     const i = list.findIndex((s) => s.id === id);
     const j = i + dir;
     if (j < 0 || j >= list.length) return;
@@ -368,11 +371,11 @@ export async function templateFromSession(sessionId: string, name: string): Prom
   const id = uid();
   await db.transaction("rw", [db.templates, db.templateExercises, db.templateSets, db.exercises, db.sets], async () => {
     await db.templates.add({ id, name: name.trim() || "novo plano", position: await db.templates.count(), createdAt: now() });
-    const exercises = (await db.exercises.where("sessionId").equals(sessionId).toArray()).sort((a, b) => a.position - b.position);
+    const exercises = (await db.exercises.where("sessionId").equals(sessionId).toArray()).sort(byPosition);
     for (const [i, ex] of exercises.entries()) {
       const teId = uid();
       await db.templateExercises.add({ id: teId, templateId: id, name: ex.name, note: ex.note, position: i, repMin: ex.repMin, repMax: ex.repMax });
-      const sets = (await db.sets.where("exerciseId").equals(ex.id).toArray()).sort((a, b) => a.position - b.position);
+      const sets = (await db.sets.where("exerciseId").equals(ex.id).toArray()).sort(byPosition);
       await db.templateSets.bulkAdd(
         sets.map((s, k) => ({ id: uid(), templateExerciseId: teId, position: k, weight: s.weight, reps: s.reps, kind: s.kind })),
       );
@@ -414,7 +417,7 @@ export async function addTemplateExercise(templateId: string, name: string) {
   const id = uid();
   await db.transaction("rw", [db.templateExercises, db.templateSets, db.catalog], async () => {
     const position = await db.templateExercises.where("templateId").equals(templateId).count();
-    await db.templateExercises.add({ id, templateId, name: name.trim().replace(/\s+/g, " "), note: "", position, repMin: 8, repMax: 12 });
+    await db.templateExercises.add({ id, templateId, name: cleanName(name), note: "", position, repMin: 8, repMax: 12 });
     await db.templateSets.bulkAdd([0, 1, 2].map((i) => ({ id: uid(), templateExerciseId: id, position: i, weight: null, reps: 10, kind: "valid" as SetKind })));
     await ensureCatalog(name);
   });
@@ -434,7 +437,7 @@ export async function deleteTemplateExercise(id: string) {
 }
 
 export async function addTemplateSet(templateExerciseId: string) {
-  const sets = (await db.templateSets.where("templateExerciseId").equals(templateExerciseId).toArray()).sort((a, b) => a.position - b.position);
+  const sets = (await db.templateSets.where("templateExerciseId").equals(templateExerciseId).toArray()).sort(byPosition);
   const last = sets.at(-1);
   await db.templateSets.add({
     id: uid(),
@@ -463,6 +466,5 @@ export const dismissPinned = (id: string) => db.pinned.update(id, { active: fals
 
 /** Há algum dado ainda não incluído no último backup? */
 export async function hasUnsavedData(lastBackupAt: number): Promise<boolean> {
-  const latest = await db.sets.filter((s) => (s.completedAt ?? 0) > lastBackupAt).first();
-  return !!latest;
+  return (await db.sets.where("completedAt").above(lastBackupAt).count()) > 0;
 }

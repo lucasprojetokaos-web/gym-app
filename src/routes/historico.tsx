@@ -2,10 +2,10 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo, useState } from "react";
 import { ChevronDown, Pencil, Trash2, Trophy } from "lucide-react";
-import { db } from "@/lib/db";
+import { cleanName, db } from "@/lib/db";
 import { deleteSession, restoreSession } from "@/lib/actions";
 import { useAllData } from "@/lib/hooks";
-import { computeTiming, findPRs, fmtKg, isWork, priorBest, exerciseHistory, statsOf } from "@/lib/training";
+import { byPosition, computeTiming, findPRs, fmtKg, isWork, priorBest, exerciseHistories, statsOf } from "@/lib/training";
 import { fmtDate, fmtMinutes } from "@/lib/dates";
 import { Confirm, Empty, PageHeader, undoToast } from "@/components/ui";
 import type { Exercise, Session, WorkSet } from "@/lib/types";
@@ -23,21 +23,21 @@ function HistoryPage() {
   const rows = useMemo(() => {
     if (!all) return [];
     const exBySession = new Map<string, Exercise[]>();
-    for (const e of all.exercises) exBySession.set(e.sessionId, [...(exBySession.get(e.sessionId) ?? []), e]);
-    const histories = new Map<string, ReturnType<typeof exerciseHistory>>();
-    const historyOf = (key: string) => {
-      if (!histories.has(key)) histories.set(key, exerciseHistory(key, all.sessions, all.exercises, all.setsByExercise));
-      return histories.get(key)!;
-    };
+    for (const e of all.exercises) {
+      const list = exBySession.get(e.sessionId);
+      if (list) list.push(e);
+      else exBySession.set(e.sessionId, [e]);
+    }
+    const histories = exerciseHistories(all.sessions, all.exercises, all.setsByExercise);
     return [...all.sessions].reverse().map((s) => {
-      const exercises = (exBySession.get(s.id) ?? []).sort((a, b) => a.position - b.position);
-      const sets = exercises.flatMap((e) => all.setsByExercise.get(e.id) ?? []);
-      const prCount = exercises.reduce((n, e) => n + findPRs(all.setsByExercise.get(e.id) ?? [], priorBest(historyOf(e.nameKey), s)).size, 0);
-      return { session: s, exercises, sets, work: sets.filter(isWork).length, prCount, duration: computeTiming(s, sets).total };
+      const exercises = (exBySession.get(s.id) ?? []).sort(byPosition);
+      const sets = all.setsBySession.get(s.id) ?? [];
+      const prCount = exercises.reduce((n, e) => n + findPRs(all.setsByExercise.get(e.id) ?? [], priorBest(histories.get(e.nameKey) ?? [], s)).size, 0);
+      return { session: s, exercises, work: sets.filter(isWork).length, prCount, duration: computeTiming(s, sets).total };
     });
   }, [all]);
 
-  const key = q.trim().toLowerCase();
+  const key = cleanName(q).toLowerCase();
   const filtered = key
     ? rows.filter((r) => r.session.date.includes(key) || r.exercises.some((e) => e.nameKey.includes(key)) || r.session.note.toLowerCase().includes(key))
     : rows;

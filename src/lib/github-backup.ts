@@ -1,5 +1,5 @@
 import { exportBackup, importBackup, type ImportSummary } from "./backup";
-import { setSetting } from "./actions";
+import { markBackup } from "./device";
 
 /**
  * Backup automático em um repositório privado do GitHub (API de conteúdo).
@@ -13,7 +13,7 @@ export interface GithubConfig {
 }
 
 const KEY = "gym:github";
-const PENDING = "gym:github-pending";
+export const PENDING = "gym:github-pending";
 const API = "https://api.github.com";
 
 export function getGithubConfig(): GithubConfig | null {
@@ -70,7 +70,7 @@ export async function pushToGithub(c = getGithubConfig()): Promise<void> {
   });
   if (!res.ok) await fail(res);
   localStorage.removeItem(PENDING);
-  await setSetting("lastBackupAt", Date.now());
+  markBackup();
 }
 
 export async function restoreFromGithub(mode: "replace" | "merge", c = getGithubConfig()): Promise<ImportSummary> {
@@ -99,4 +99,3 @@ export async function autoPush(): Promise<"ok" | "pending" | "off"> {
   }
 }
 
-export const hasPendingPush = () => localStorage.getItem(PENDING) === "1";

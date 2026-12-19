@@ -17,6 +17,7 @@ import {
   updateTemplateSet,
 } from "@/lib/actions";
 import { SET_KINDS, SET_KIND_LABEL, SET_KIND_FULL, type TemplateExercise, type TemplateSet } from "@/lib/types";
+import { byPosition } from "@/lib/training";
 import { ExercisePicker } from "@/components/ExercisePicker";
 import { DragHandle, SortableList, SortableRow } from "@/components/SortableList";
 import { Confirm, NumField, undoToast } from "@/components/ui";
@@ -35,10 +36,6 @@ function PlanEditor() {
   }, [id]);
   const [picker, setPicker] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [order, setOrder] = useState<TemplateExercise[]>([]);
-  useEffect(() => {
-    if (data?.template) setOrder(data.exercises);
-  }, [data]);
 
   if (!data) return <div className="page" />;
   if (!data.template) {
@@ -49,7 +46,7 @@ function PlanEditor() {
       </div>
     );
   }
-  const { template, sets } = data;
+  const { template, exercises, sets } = data;
 
   return (
     <div className="page max-w-3xl">
@@ -58,19 +55,19 @@ function PlanEditor() {
         <NameInput value={template.name} onSave={(name) => updateTemplate(id, { name })} />
       </header>
 
-      <SortableList items={order} onReorder={(next) => { setOrder(next); void reorder("templateExercises", next.map((e) => e.id)); }} className="flex flex-col gap-3">
-        {order.map((ex) => (
+      <SortableList items={exercises} onReorder={(ids) => reorder("templateExercises", ids)} className="flex flex-col gap-3">
+        {(ex) => (
           <SortableRow key={ex.id} id={ex.id} className="card overflow-hidden">
-            <PlanExercise exercise={ex} sets={sets.filter((s) => s.templateExerciseId === ex.id).sort((a, b) => a.position - b.position)} />
+            <PlanExercise exercise={ex} sets={sets.filter((s) => s.templateExerciseId === ex.id).sort(byPosition)} />
           </SortableRow>
-        ))}
+        )}
       </SortableList>
 
       <div className="grid gap-2 mt-4">
         <button className="btn" onClick={() => setPicker(true)}><Plus size={18} /> exercício</button>
         <button
           className="btn btn-primary"
-          disabled={order.length === 0}
+          disabled={exercises.length === 0}
           onClick={async () => {
             const sid = await createSession(id);
             navigate({ to: "/treino/$id", params: { id: sid } });
@@ -103,7 +100,7 @@ function NameInput({ value, onSave }: { value: string; onSave: (v: string) => vo
   useEffect(() => setText(value), [value]);
   return (
     <input
-      className="field !border-transparent focus:!border-primary !bg-transparent font-semibold !text-[18px]"
+      className="field border-transparent focus:border-primary bg-transparent font-semibold text-[18px]"
       value={text}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => text.trim() && text !== value && onSave(text.trim())}
@@ -122,9 +119,9 @@ function PlanExercise({ exercise, sets }: { exercise: TemplateExercise; sets: Te
           <div className="font-semibold text-[17px] truncate">{exercise.name}</div>
           <div className="flex items-center gap-1.5 mt-1">
             <span className="label">faixa</span>
-            <NumField className="num-in !w-14 !h-9 !text-[16px]" value={exercise.repMin} onCommit={(repMin) => updateTemplateExercise(exercise.id, { repMin })} placeholder="mín" aria-label="repetições mínimas" />
+            <NumField className="num-in w-14 text-[16px]" value={exercise.repMin} onCommit={(repMin) => updateTemplateExercise(exercise.id, { repMin })} placeholder="mín" aria-label="repetições mínimas" />
             <span className="text-muted-foreground">–</span>
-            <NumField className="num-in !w-14 !h-9 !text-[16px]" value={exercise.repMax} onCommit={(repMax) => updateTemplateExercise(exercise.id, { repMax })} placeholder="máx" aria-label="repetições máximas" />
+            <NumField className="num-in w-14 text-[16px]" value={exercise.repMax} onCommit={(repMax) => updateTemplateExercise(exercise.id, { repMax })} placeholder="máx" aria-label="repetições máximas" />
             <span className="label">reps</span>
           </div>
         </div>

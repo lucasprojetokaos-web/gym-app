@@ -1,4 +1,5 @@
 import { DATA_TABLES, db, nameKey, type DataTable } from "./db";
+import { toYmd } from "./dates";
 import { asMuscleGroup, parseSecondaries, suggestMuscleGroup } from "./muscles";
 import type {
   CatalogEntry,
@@ -31,10 +32,7 @@ export async function exportBackup(): Promise<Backup> {
   return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), data };
 }
 
-export const backupFileName = (d = new Date()) => {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `gym-logbook-backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`;
-};
+export const backupFileName = (d = new Date()) => `gym-logbook-backup-${toYmd(d)}.json`;
 
 export interface ImportSummary {
   sessions: number;

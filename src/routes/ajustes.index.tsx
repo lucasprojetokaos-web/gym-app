@@ -8,6 +8,8 @@ import { setSetting } from "@/lib/actions";
 import { exportBackup, importBackup, normalize, shareOrDownload, type ImportSummary } from "@/lib/backup";
 import { getGithubConfig, pushToGithub, restoreFromGithub, saveGithubConfig } from "@/lib/github-backup";
 import { useSettings } from "@/lib/hooks";
+import { markBackup, useLastBackup } from "@/lib/device";
+import { fmtRest } from "@/lib/dates";
 import { REST_PRESETS } from "@/lib/rest-timer";
 import { NumField, PageHeader, Sheet } from "@/components/ui";
 
@@ -34,13 +36,14 @@ function Section({ title, icon, children }: { title: string; icon: React.ReactNo
 
 function SettingsPage() {
   const settings = useSettings();
+  const lastBackup = useLastBackup();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pendingImport, setPendingImport] = useState<{ raw: unknown; sessions: number; source: string } | null>(null);
 
   async function saveFile() {
     const r = await shareOrDownload(await exportBackup());
     if (r === "cancelled") return;
-    await setSetting("lastBackupAt", Date.now());
+    markBackup();
     toast.success(r === "shared" ? "backup pronto: escolha “Salvar em Arquivos”" : "backup baixado");
   }
 
@@ -76,7 +79,7 @@ function SettingsPage() {
           <p className="text-[14px] text-muted-foreground mb-3">
             Seus dados ficam só neste aparelho. Salve o arquivo no iCloud Drive (menu Compartilhar → <b>Salvar em Arquivos</b>) para não perder nada se trocar de celular.
           </p>
-          <p className="label mb-3">último backup: {ago(settings.lastBackupAt)}</p>
+          <p className="label mb-3">último backup: {ago(lastBackup)}</p>
           <div className="grid grid-cols-2 gap-2">
             <button className="btn btn-primary" onClick={saveFile}><Download size={17} /> salvar backup</button>
             <button className="btn" onClick={() => fileRef.current?.click()}><Upload size={17} /> restaurar</button>
@@ -92,7 +95,7 @@ function SettingsPage() {
           <div className="flex flex-wrap gap-1.5 mb-1">
             {REST_PRESETS.map((p) => (
               <button key={p} className="chip" data-active={settings.restDefault === p} onClick={() => setSetting("restDefault", p)}>
-                {p < 60 ? `${p}s` : `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}`}
+                {fmtRest(p)}
               </button>
             ))}
           </div>
@@ -144,32 +147,33 @@ function GithubSection() {
   const [configured, setConfigured] = useState(() => !!getGithubConfig());
   const [busy, setBusy] = useState(false);
   const [restore, setRestore] = useState(false);
-  const settings = useSettings();
+  const lastBackup = useLastBackup();
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
+  /** Roda uma chamada ao GitHub com o botão travado e o erro em um toast. */
+  async function run(task: () => Promise<string>) {
     setBusy(true);
     try {
+      toast.success(await task());
+    } catch (err) {
+      toast.error(`GitHub: ${(err as Error).message}`);
+    }
+    setBusy(false);
+  }
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
       await pushToGithub(cfg);
       saveGithubConfig(cfg);
       setConfigured(true);
-      toast.success("conectado: backup enviado ao GitHub");
-    } catch (err) {
-      toast.error(`GitHub: ${(err as Error).message}`);
-    }
-    setBusy(false);
-  }
+      return "conectado: backup enviado ao GitHub";
+    });
+  };
 
-  async function doRestore(mode: "replace" | "merge") {
+  const doRestore = (mode: "replace" | "merge") => {
     setRestore(false);
-    setBusy(true);
-    try {
-      toast.success(summaryText(await restoreFromGithub(mode)));
-    } catch (err) {
-      toast.error(`GitHub: ${(err as Error).message}`);
-    }
-    setBusy(false);
-  }
+    void run(async () => summaryText(await restoreFromGithub(mode)));
+  };
 
   return (
     <Section title="Backup automático no GitHub" icon={<Github size={18} className="text-primary" />}>
@@ -178,9 +182,9 @@ function GithubSection() {
           <p className="text-[14px] text-muted-foreground mb-1">
             Ligado em <b className="text-foreground">{cfg.repo}</b>. Um backup é enviado ao finalizar cada treino (ou quando a internet voltar).
           </p>
-          <p className="label mb-3">último backup: {ago(settings.lastBackupAt)}</p>
+          <p className="label mb-3">último backup: {ago(lastBackup)}</p>
           <div className="grid grid-cols-2 gap-2">
-            <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await pushToGithub(); toast.success("backup enviado"); } catch (e) { toast.error(`GitHub: ${(e as Error).message}`); } setBusy(false); }}>
+            <button className="btn" disabled={busy} onClick={() => run(async () => (await pushToGithub(), "backup enviado"))}>
               <CloudUpload size={17} /> enviar agora
             </button>
             <button className="btn" disabled={busy} onClick={() => setRestore(true)}><Download size={17} /> restaurar</button>

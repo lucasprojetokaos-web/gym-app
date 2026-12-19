@@ -30,7 +30,11 @@ type HandleCtx = {
 };
 const HandleContext = createContext<HandleCtx | null>(null);
 
-/** Lista ordenável por arraste (só a alça inicia o arraste). */
+/**
+ * Lista ordenável por arraste (só a alça inicia o arraste).
+ * Mostra a nova ordem na hora e a mantém até `items` chegar atualizado do banco,
+ * para o item solto não "voltar" por um quadro.
+ */
 export function SortableList<T extends { id: string }>({
   items,
   onReorder,
@@ -38,10 +42,12 @@ export function SortableList<T extends { id: string }>({
   className,
 }: {
   items: T[];
-  onReorder: (next: T[]) => void;
-  children: ReactNode;
+  onReorder: (ids: string[]) => void;
+  children: (item: T) => ReactNode;
   className?: string;
 }) {
+  const [optimistic, setOptimistic] = useState<{ base: T[]; next: T[] } | null>(null);
+  const list = optimistic?.base === items ? optimistic.next : items;
   const sensors = useSensors(
     // Mouse/caneta: arrasta na hora após 4px.
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -58,10 +64,12 @@ export function SortableList<T extends { id: string }>({
     setActive(false);
     const { active, over } = e;
     if (!over || active.id === over.id) return;
-    const from = items.findIndex((i) => i.id === active.id);
-    const to = items.findIndex((i) => i.id === over.id);
+    const from = list.findIndex((i) => i.id === active.id);
+    const to = list.findIndex((i) => i.id === over.id);
     if (from < 0 || to < 0) return;
-    onReorder(arrayMove(items, from, to));
+    const next = arrayMove(list, from, to);
+    setOptimistic({ base: items, next });
+    onReorder(next.map((i) => i.id));
   }
 
   return (
@@ -74,8 +82,8 @@ export function SortableList<T extends { id: string }>({
       onDragCancel={() => setActive(false)}
       autoScroll={{ threshold: { x: 0, y: 0.2 } }}
     >
-      <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-        <div className={className} data-sorting={active}>{children}</div>
+      <SortableContext items={list.map((i) => i.id)} strategy={verticalListSortingStrategy}>
+        <div className={className} data-sorting={active}>{list.map(children)}</div>
       </SortableContext>
     </DndContext>
   );

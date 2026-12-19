@@ -24,7 +24,7 @@ let state: RestState | null = null;
 const subs = new Set<() => void>();
 let audio: AudioContext | null = null;
 let ringTimer: ReturnType<typeof setInterval> | null = null;
-let checkTimer: ReturnType<typeof setInterval> | null = null;
+let endTimer: ReturnType<typeof setTimeout> | null = null;
 let wakeLock: WakeLockSentinel | null = null;
 
 function emit() {
@@ -38,7 +38,7 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       state = { ...JSON.parse(raw), ringing: false };
-      ensureChecker();
+      scheduleEnd();
     }
   } catch {
     localStorage.removeItem(KEY);
@@ -84,10 +84,25 @@ function startRinging() {
   setTimeout(() => { if (ringTimer) { clearInterval(ringTimer); ringTimer = null; } }, 30_000);
 }
 
-function ensureChecker() {
-  checkTimer ??= setInterval(() => {
-    if (state && !state.ringing && Date.now() >= state.endsAt) startRinging();
-  }, 250);
+/** Um único timeout até o fim; refeito quando a duração muda e conferido ao voltar ao app. */
+function scheduleEnd() {
+  if (endTimer) clearTimeout(endTimer);
+  endTimer = null;
+  if (!state || state.ringing) return;
+  endTimer = setTimeout(() => {
+    if (state && !state.ringing && Date.now() >= state.endsAt - 50) startRinging();
+    else scheduleEnd();
+  }, Math.max(0, state.endsAt - Date.now()));
+}
+
+function clearRest() {
+  if (ringTimer) clearInterval(ringTimer);
+  ringTimer = null;
+  if (endTimer) clearTimeout(endTimer);
+  endTimer = null;
+  state = null;
+  emit();
+  void keepAwake(false);
 }
 
 async function keepAwake(on: boolean) {
@@ -108,6 +123,7 @@ if (typeof document !== "undefined") {
     if (document.visibilityState === "visible" && state && !state.ringing) {
       wakeLock = null;
       void keepAwake(true);
+      scheduleEnd();
     }
   });
 }
@@ -118,7 +134,7 @@ export function startRest(seconds: number, info: { label: string; exerciseKey: s
   const t = Date.now();
   state = { startedAt: t, endsAt: t + seconds * 1000, duration: seconds, ringing: false, ...info };
   emit();
-  ensureChecker();
+  scheduleEnd();
   void keepAwake(true);
 }
 
@@ -129,6 +145,7 @@ export function setRestDuration(seconds: number) {
   if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
   state = { ...state, duration: s, endsAt: state.startedAt + s * 1000, ringing: false };
   emit();
+  scheduleEnd();
   void rememberRest(state.exerciseKey, s);
 }
 
@@ -137,11 +154,7 @@ export const adjustRest = (delta: number) => state && setRestDuration(state.dura
 /** Encerra o descanso e grava quanto durou de fato (ou o planejado, se tocou). */
 export async function stopRest() {
   const s = state;
-  if (ringTimer) clearInterval(ringTimer);
-  ringTimer = null;
-  state = null;
-  emit();
-  void keepAwake(false);
+  clearRest();
   if (s) {
     const elapsed = Math.round((Date.now() - s.startedAt) / 1000);
     await db.sets.update(s.setId, { restSeconds: s.ringing ? s.duration : Math.min(elapsed, s.duration) });
@@ -150,12 +163,7 @@ export async function stopRest() {
 
 /** Cancela sem gravar (série desmarcada). */
 export function cancelRestFor(setId: string) {
-  if (state?.setId !== setId) return;
-  if (ringTimer) clearInterval(ringTimer);
-  ringTimer = null;
-  state = null;
-  emit();
-  void keepAwake(false);
+  if (state?.setId === setId) clearRest();
 }
 
 export function useRest(): RestState | null {

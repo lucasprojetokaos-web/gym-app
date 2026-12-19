@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import { Toaster } from "sonner";
 import { ClipboardList, Dumbbell, History, Settings, TrendingUp } from "lucide-react";
 import { RestBar } from "@/components/RestBar";
-import { autoPush, hasPendingPush } from "@/lib/github-backup";
 
 export const Route = createRootRoute({
   component: Root,
@@ -15,21 +14,26 @@ export const Route = createRootRoute({
   ),
 });
 
+/** Abas e os caminhos que pertencem a cada uma (o treino em andamento é da aba "treino"). */
 const NAV = [
-  { to: "/", label: "treino", icon: Dumbbell },
-  { to: "/planos", label: "planos", icon: ClipboardList },
-  { to: "/historico", label: "histórico", icon: History },
-  { to: "/progresso", label: "progresso", icon: TrendingUp },
-  { to: "/ajustes", label: "ajustes", icon: Settings },
+  { to: "/", label: "treino", icon: Dumbbell, paths: ["/treino/"] },
+  { to: "/planos", label: "planos", icon: ClipboardList, paths: ["/planos"] },
+  { to: "/historico", label: "histórico", icon: History, paths: ["/historico"] },
+  { to: "/progresso", label: "progresso", icon: TrendingUp, paths: ["/progresso"] },
+  { to: "/ajustes", label: "ajustes", icon: Settings, paths: ["/ajustes"] },
 ] as const;
 
+/** Mesma chave de github-backup.ts; lida aqui para não carregar aquele módulo na abertura. */
+const GITHUB_PENDING = "gym:github-pending";
+
 function Root() {
-  // A tela do treino em andamento pertence à aba "treino".
-  const inSession = useRouterState({ select: (s) => s.location.pathname.startsWith("/treino") });
-  const cls = (base: string, to: string) => (to === "/" && inSession ? `${base} !text-primary` : base);
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const isActive = (n: (typeof NAV)[number]) => path === n.to || n.paths.some((p) => path.startsWith(p));
   // Backup no GitHub que ficou pendente (sem internet) é enviado quando a conexão volta.
   useEffect(() => {
-    const retry = () => hasPendingPush() && void autoPush();
+    const retry = () => {
+      if (localStorage.getItem(GITHUB_PENDING)) void import("@/lib/github-backup").then((m) => m.autoPush());
+    };
     retry();
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
@@ -41,21 +45,21 @@ function Root() {
         <div className="mono font-bold tracking-widest px-3 py-4 mb-2">
           LOG <span className="text-primary">//</span> TREINO
         </div>
-        {NAV.map(({ to, label, icon: Icon }) => (
-          <Link key={to} to={to} className={cls("rail-link", to)} activeOptions={{ exact: to === "/" }}>
-            <Icon size={18} /> {label}
+        {NAV.map((n) => (
+          <Link key={n.to} to={n.to} className="rail-link" data-active={isActive(n)}>
+            <n.icon size={18} /> {n.label}
           </Link>
         ))}
       </nav>
       <main className="flex-1 min-w-0">
         <Outlet />
+        <RestBar />
       </main>
-      <RestBar />
-      <nav className="tabbar" aria-label="principal">
-        {NAV.map(({ to, label, icon: Icon }) => (
-          <Link key={to} to={to} className={cls("tab", to)} activeOptions={{ exact: to === "/" }}>
-            <Icon size={22} strokeWidth={1.8} />
-            {label}
+      <nav className="tabbar md:hidden" aria-label="principal">
+        {NAV.map((n) => (
+          <Link key={n.to} to={n.to} className="tab" data-active={isActive(n)}>
+            <n.icon size={22} strokeWidth={1.8} />
+            {n.label}
           </Link>
         ))}
       </nav>

@@ -35,6 +35,8 @@ export class GymDB extends Dexie {
       pinned: "id, [scope+target]",
       settings: "key",
     });
+    // v2: índice em completedAt (lembrete de backup sem varrer todas as séries).
+    this.version(2).stores({ sets: "id, exerciseId, sessionId, completedAt" });
   }
 }
 
@@ -56,7 +58,10 @@ export type DataTable = (typeof DATA_TABLES)[number];
 
 export const uid = () => crypto.randomUUID();
 
-export const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+/** Nome sem espaços sobrando ("  Supino   reto " → "Supino reto"). */
+export const cleanName = (name: string) => name.trim().replace(/\s+/g, " ");
+/** Chave do exercício: liga treinos, catálogo e histórico independentemente de maiúsculas. */
+export const nameKey = (name: string) => cleanName(name).toLowerCase();
 
 /** Pede ao navegador para não apagar os dados sob pressão de espaço (iOS concede a apps da Tela de Início). */
 export async function requestPersistence(): Promise<boolean> {

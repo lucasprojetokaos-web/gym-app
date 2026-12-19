@@ -1,13 +1,10 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Check, MoreHorizontal, Pin, Plus, Trash2, TrendingUp, Trophy } from "lucide-react";
-import { db } from "@/lib/db";
+import { ArrowDown, ArrowUp, Check, MoreHorizontal, Plus, Trash2, TrendingUp, Trophy } from "lucide-react";
 import {
-  addPinned,
   addSet,
   deleteExercise,
   deleteSet,
-  dismissPinned,
   exerciseContext,
   moveSet,
   renameExercise,
@@ -20,17 +17,21 @@ import {
 } from "@/lib/actions";
 import { cancelRestFor, startRest } from "@/lib/rest-timer";
 import { e1rm, findPRs, fmtKg, suggestNext } from "@/lib/training";
-import { MUSCLE_LABEL, SMALL_GROUPS } from "@/lib/muscles";
+import { MUSCLE_LABEL } from "@/lib/muscles";
 import { fmtDate } from "@/lib/dates";
-import { useSettings } from "@/lib/hooks";
-import { SET_KINDS, SET_KIND_FULL, type CatalogEntry, type Exercise, type Session, type WorkSet } from "@/lib/types";
+import { useActivePins } from "@/lib/hooks";
+import { SET_KINDS, SET_KIND_FULL, SET_KIND_LABEL, type CatalogEntry, type Exercise, type Session, type WorkSet } from "@/lib/types";
 import { NumField, Sheet, TextArea, undoToast } from "./ui";
+import { PinForm, PinnedBanners } from "./Pins";
 
 interface Props {
   exercise: Exercise;
   sets: WorkSet[];
   session: Session;
   catalog: CatalogEntry | undefined;
+  /** Passo de carga da sugestão (grupos pequenos usam o passo menor). */
+  step: number;
+  restDefault: number;
   index: number;
   count: number;
   onMove: (dir: -1 | 1) => void;
@@ -48,31 +49,23 @@ const RIR_CHOICES = [
 ];
 const rirLabel = (r: number | null) => (r == null ? "–" : r === 0 ? "F" : r >= 4 ? "4+" : String(r));
 
-export function ExerciseCard({ exercise, sets, session, catalog, index, count, onMove, rirFor, setRirFor }: Props) {
-  const settings = useSettings();
+export function ExerciseCard({ exercise, sets, session, catalog, step, restDefault, index, count, onMove, rirFor, setRirFor }: Props) {
   const ctx = useLiveQuery(() => exerciseContext(exercise.nameKey, session), [exercise.nameKey, session.id, session.date]);
-  const pins = useLiveQuery(
-    () => db.pinned.where("[scope+target]").equals(["exercise", exercise.nameKey]).filter((p) => p.active).toArray(),
-    [exercise.nameKey],
-    [],
-  );
+  const pins = useActivePins("exercise", exercise.nameKey);
   const [menu, setMenu] = useState(false);
   const [setSheet, setSetSheet] = useState<string | null>(null);
 
   const prs = findPRs(sets, ctx?.best ?? null);
-  const step = catalog && SMALL_GROUPS.includes(catalog.group) ? settings.stepSmall : settings.stepBig;
   const suggestion = ctx ? suggestNext(ctx.prev, exercise.repMin, exercise.repMax, step) : null;
   // "Anterior" casa série com série do mesmo tipo (1ª válida com 1ª válida, aquecimento com aquecimento).
-  const prevFor = (() => {
-    const seen = new Map<string, number>();
-    return new Map(sets.map((s) => {
-      const n = seen.get(s.kind) ?? 0;
-      seen.set(s.kind, n + 1);
-      return [s.id, ctx?.prev.filter((p) => p.kind === s.kind)[n]] as const;
-    }));
-  })();
-  const oldPins = pins.filter((p) => p.sourceSessionId !== session.id);
-  const myPins = pins.filter((p) => p.sourceSessionId === session.id);
+  const prevFor = new Map<string, WorkSet>();
+  const prevOfKind = (kind: string) => (ctx?.prev ?? []).filter((p) => p.kind === kind);
+  const seen = new Map<string, WorkSet[]>();
+  for (const s of sets) {
+    if (!seen.has(s.kind)) seen.set(s.kind, prevOfKind(s.kind));
+    const p = seen.get(s.kind)!.shift();
+    if (p) prevFor.set(s.id, p);
+  }
   let validNo = 0;
 
   /** Valor sugerido para o campo vazio: a sugestão de progressão (séries válidas) ou a série equivalente da última vez. */
@@ -84,15 +77,10 @@ export function ExerciseCard({ exercise, sets, session, catalog, index, count, o
 
   async function complete(s: WorkSet) {
     // Sem valores digitados, conclui com os valores sugeridos (os mesmos do placeholder).
-    const h = hint(s);
-    const patch: Partial<WorkSet> = {};
-    if (s.weight == null && h.weight != null) patch.weight = h.weight;
-    if (s.reps == null && h.reps != null) patch.reps = h.reps;
-    if (Object.keys(patch).length) await updateSet(s.id, patch);
-    const done = await toggleComplete(s.id);
+    const done = await toggleComplete(s.id, hint(s));
     if (done) {
       setRirFor(s.kind === "valid" ? s.id : null);
-      startRest(await restFor(exercise.nameKey), { label: exercise.name, exerciseKey: exercise.nameKey, setId: s.id });
+      startRest(await restFor(exercise.nameKey, restDefault), { label: exercise.name, exerciseKey: exercise.nameKey, setId: s.id });
     } else {
       cancelRestFor(s.id);
       if (rirFor === s.id) setRirFor(null);
@@ -123,18 +111,7 @@ export function ExerciseCard({ exercise, sets, session, catalog, index, count, o
       </header>
 
       <div className="px-3 pb-2 flex flex-col gap-1.5 text-[14px]">
-        {oldPins.map((p) => (
-          <div key={p.id} className="flex items-start gap-2 rounded-lg border border-rir/50 bg-rir/10 px-2.5 py-1.5 text-rir">
-            <Pin size={15} className="mt-0.5 shrink-0" />
-            <span className="flex-1">{p.text}</span>
-            <button className="label !text-rir underline shrink-0" onClick={() => dismissPinned(p.id)}>ok, feito</button>
-          </div>
-        ))}
-        {myPins.map((p) => (
-          <div key={p.id} className="flex items-center gap-2 text-muted-foreground">
-            <Pin size={14} className="shrink-0" /> <span className="flex-1">próximo treino: {p.text}</span>
-          </div>
-        ))}
+        <PinnedBanners pins={pins} sessionId={session.id} />
         {suggestion && (
           <div className="flex items-center gap-2 text-primary">
             <TrendingUp size={15} className="shrink-0" />
@@ -166,7 +143,7 @@ export function ExerciseCard({ exercise, sets, session, catalog, index, count, o
         const prev = prevFor.get(s.id);
         const h = hint(s);
         const done = s.completedAt != null;
-        const no = s.kind === "valid" ? String(++validNo) : s.kind === "warmup" ? "AQC" : s.kind === "prep" ? "PREP" : "PAP";
+        const no = s.kind === "valid" ? String(++validNo) : SET_KIND_LABEL[s.kind];
         const pr = prs.get(s.id);
         return (
           <div key={s.id}>
@@ -215,7 +192,7 @@ export function ExerciseCard({ exercise, sets, session, catalog, index, count, o
                 {RIR_CHOICES.map((c) => (
                   <button
                     key={c.v}
-                    className="chip !px-0"
+                    className="chip px-0"
                     data-active={s.rir === c.v}
                     onClick={() => {
                       void updateSet(s.id, { rir: s.rir === c.v ? null : c.v });
@@ -262,7 +239,6 @@ function ExerciseMenu({ onClose, exercise, session, index, count, onMove, onDele
   onDelete: () => void;
 }) {
   const [name, setName] = useState(exercise.name);
-  const [pin, setPin] = useState("");
   return (
     <Sheet open onClose={onClose} title={exercise.name}>
       <div className="flex flex-col gap-4">
@@ -291,19 +267,7 @@ function ExerciseMenu({ onClose, exercise, session, index, count, onMove, onDele
           <span className="label block mb-1.5">observação deste treino</span>
           <TextArea value={exercise.note} onSave={(note) => updateExercise(exercise.id, { note })} placeholder="ex.: pegada fechada" rows={2} aria-label="observação do exercício" />
         </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void addPinned("exercise", exercise.nameKey, pin, session.id);
-            setPin("");
-          }}
-        >
-          <label className="label block mb-1.5" htmlFor="ex-pin">lembrar no próximo treino</label>
-          <div className="flex gap-2">
-            <input id="ex-pin" className="field" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="ex.: subir o banco 1 furo" />
-            <button className="btn" disabled={!pin.trim()}><Pin size={16} /></button>
-          </div>
-        </form>
+        <PinForm scope="exercise" target={exercise.nameKey} sessionId={session.id} label="lembrar no próximo treino" placeholder="ex.: subir o banco 1 furo" />
         <div className="grid grid-cols-3 gap-2">
           <button className="btn" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={16} /> subir</button>
           <button className="btn" disabled={index === count - 1} onClick={() => onMove(1)}><ArrowDown size={16} /> descer</button>
@@ -324,7 +288,7 @@ function SetSheet({ set, onClose }: { set: WorkSet | undefined; onClose: () => v
           <span className="label block mb-1.5">tipo</span>
           <div className="grid grid-cols-2 gap-2">
             {SET_KINDS.map((k) => (
-              <button key={k} className="chip !rounded-lg" data-active={set.kind === k} onClick={() => updateSet(set.id, { kind: k })}>
+              <button key={k} className="chip rounded-lg" data-active={set.kind === k} onClick={() => updateSet(set.id, { kind: k })}>
                 {SET_KIND_FULL[k]}
               </button>
             ))}
@@ -334,9 +298,9 @@ function SetSheet({ set, onClose }: { set: WorkSet | undefined; onClose: () => v
         <div>
           <span className="label block mb-1.5">repetições em reserva (RIR)</span>
           <div className="grid grid-cols-6 gap-2">
-            <button className="chip !px-0" data-active={set.rir == null} onClick={() => updateSet(set.id, { rir: null })}>–</button>
+            <button className="chip px-0" data-active={set.rir == null} onClick={() => updateSet(set.id, { rir: null })}>–</button>
             {RIR_CHOICES.map((c) => (
-              <button key={c.v} className="chip !px-0" data-active={set.rir === c.v} onClick={() => updateSet(set.id, { rir: c.v })}>{c.label}</button>
+              <button key={c.v} className="chip px-0" data-active={set.rir === c.v} onClick={() => updateSet(set.id, { rir: c.v })}>{c.label}</button>
             ))}
           </div>
           <p className="text-[13px] text-muted-foreground mt-1.5">F = falha (0). 4+ = longe da falha.</p>

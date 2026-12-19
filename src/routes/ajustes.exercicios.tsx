@@ -50,7 +50,7 @@ function Catalog() {
           <button key={c.key} className="w-full text-left px-4 py-3 flex items-center gap-3 active:bg-panel-2" onClick={() => setEditing(c.key)}>
             <div className="flex-1 min-w-0">
               <div className="text-[16px] truncate">{c.name}</div>
-              <div className={`label mt-0.5 ${c.group === "other" ? "!text-rir" : ""}`}>
+              <div className={`label mt-0.5 ${c.group === "other" ? "text-rir" : ""}`}>
                 {MUSCLE_LABEL[c.group]}
                 {c.secondaries.map((s) => ` · ${MUSCLE_LABEL[s.group]} ×${String(s.factor).replace(".", ",")}`).join("")}
               </div>
@@ -115,7 +115,7 @@ function EditEntry({ entry, uses, onClose }: { entry: CatalogEntry; uses: number
                 {FACTORS.map((f) => (
                   <button
                     key={f}
-                    className="chip !min-w-12 !px-2"
+                    className="chip min-w-12 px-2"
                     data-active={s.factor === f}
                     onClick={() => setSecondaries(entry.secondaries.map((x) => (x.group === s.group ? { ...x, factor: f } : x)))}
                   >
