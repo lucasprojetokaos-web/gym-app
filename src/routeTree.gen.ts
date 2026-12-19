@@ -10,130 +10,128 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
-import { Route as AuthRouteImport } from './routes/auth'
-import { Route as AuthenticatedExercisesRouteImport } from './routes/_authenticated/exercises'
-import { Route as AuthenticatedHistoryRouteImport } from './routes/_authenticated/history'
-import { Route as AuthenticatedReportRouteImport } from './routes/_authenticated/report'
-import { Route as AuthenticatedTemplatesRouteImport } from './routes/_authenticated/templates'
-import { Route as AuthenticatedVolumeRouteImport } from './routes/_authenticated/volume'
-import { Route as AuthenticatedWorkoutRouteImport } from './routes/_authenticated/workout'
+import { Route as HistoricoRouteImport } from './routes/historico'
+import { Route as ProgressoRouteImport } from './routes/progresso'
+import { Route as AjustesIndexRouteImport } from './routes/ajustes.index'
+import { Route as AjustesExerciciosRouteImport } from './routes/ajustes.exercicios'
+import { Route as PlanosIndexRouteImport } from './routes/planos.index'
+import { Route as PlanosIdRouteImport } from './routes/planos.$id'
+import { Route as TreinoIdRouteImport } from './routes/treino.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
-  id: '/_authenticated',
+const HistoricoRoute = HistoricoRouteImport.update({
+  id: '/historico',
+  path: '/historico',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthRoute = AuthRouteImport.update({
-  id: '/auth',
-  path: '/auth',
+const ProgressoRoute = ProgressoRouteImport.update({
+  id: '/progresso',
+  path: '/progresso',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedExercisesRoute = AuthenticatedExercisesRouteImport.update({
-  id: '/exercises',
-  path: '/exercises',
-  getParentRoute: () => AuthenticatedRouteRoute,
+const AjustesIndexRoute = AjustesIndexRouteImport.update({
+  id: '/ajustes/',
+  path: '/ajustes/',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedHistoryRoute = AuthenticatedHistoryRouteImport.update({
-  id: '/history',
-  path: '/history',
-  getParentRoute: () => AuthenticatedRouteRoute,
+const AjustesExerciciosRoute = AjustesExerciciosRouteImport.update({
+  id: '/ajustes/exercicios',
+  path: '/ajustes/exercicios',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedReportRoute = AuthenticatedReportRouteImport.update({
-  id: '/report',
-  path: '/report',
-  getParentRoute: () => AuthenticatedRouteRoute,
+const PlanosIndexRoute = PlanosIndexRouteImport.update({
+  id: '/planos/',
+  path: '/planos/',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedTemplatesRoute = AuthenticatedTemplatesRouteImport.update({
-  id: '/templates',
-  path: '/templates',
-  getParentRoute: () => AuthenticatedRouteRoute,
+const PlanosIdRoute = PlanosIdRouteImport.update({
+  id: '/planos/$id',
+  path: '/planos/$id',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedVolumeRoute = AuthenticatedVolumeRouteImport.update({
-  id: '/volume',
-  path: '/volume',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const AuthenticatedWorkoutRoute = AuthenticatedWorkoutRouteImport.update({
-  id: '/workout',
-  path: '/workout',
-  getParentRoute: () => AuthenticatedRouteRoute,
+const TreinoIdRoute = TreinoIdRouteImport.update({
+  id: '/treino/$id',
+  path: '/treino/$id',
+  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/auth': typeof AuthRoute
-  '/exercises': typeof AuthenticatedExercisesRoute
-  '/history': typeof AuthenticatedHistoryRoute
-  '/report': typeof AuthenticatedReportRoute
-  '/templates': typeof AuthenticatedTemplatesRoute
-  '/volume': typeof AuthenticatedVolumeRoute
-  '/workout': typeof AuthenticatedWorkoutRoute
+  '/historico': typeof HistoricoRoute
+  '/progresso': typeof ProgressoRoute
+  '/ajustes/exercicios': typeof AjustesExerciciosRoute
+  '/planos/$id': typeof PlanosIdRoute
+  '/treino/$id': typeof TreinoIdRoute
+  '/ajustes/': typeof AjustesIndexRoute
+  '/planos/': typeof PlanosIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/auth': typeof AuthRoute
-  '/exercises': typeof AuthenticatedExercisesRoute
-  '/history': typeof AuthenticatedHistoryRoute
-  '/report': typeof AuthenticatedReportRoute
-  '/templates': typeof AuthenticatedTemplatesRoute
-  '/volume': typeof AuthenticatedVolumeRoute
-  '/workout': typeof AuthenticatedWorkoutRoute
+  '/historico': typeof HistoricoRoute
+  '/progresso': typeof ProgressoRoute
+  '/ajustes/exercicios': typeof AjustesExerciciosRoute
+  '/planos/$id': typeof PlanosIdRoute
+  '/treino/$id': typeof TreinoIdRoute
+  '/ajustes': typeof AjustesIndexRoute
+  '/planos': typeof PlanosIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
-  '/auth': typeof AuthRoute
-  '/_authenticated/exercises': typeof AuthenticatedExercisesRoute
-  '/_authenticated/history': typeof AuthenticatedHistoryRoute
-  '/_authenticated/report': typeof AuthenticatedReportRoute
-  '/_authenticated/templates': typeof AuthenticatedTemplatesRoute
-  '/_authenticated/volume': typeof AuthenticatedVolumeRoute
-  '/_authenticated/workout': typeof AuthenticatedWorkoutRoute
+  '/historico': typeof HistoricoRoute
+  '/progresso': typeof ProgressoRoute
+  '/ajustes/exercicios': typeof AjustesExerciciosRoute
+  '/planos/$id': typeof PlanosIdRoute
+  '/treino/$id': typeof TreinoIdRoute
+  '/ajustes/': typeof AjustesIndexRoute
+  '/planos/': typeof PlanosIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/auth'
-    | '/exercises'
-    | '/history'
-    | '/report'
-    | '/templates'
-    | '/volume'
-    | '/workout'
+    | '/historico'
+    | '/progresso'
+    | '/ajustes/exercicios'
+    | '/planos/$id'
+    | '/treino/$id'
+    | '/ajustes/'
+    | '/planos/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/auth'
-    | '/exercises'
-    | '/history'
-    | '/report'
-    | '/templates'
-    | '/volume'
-    | '/workout'
+    | '/historico'
+    | '/progresso'
+    | '/ajustes/exercicios'
+    | '/planos/$id'
+    | '/treino/$id'
+    | '/ajustes'
+    | '/planos'
   id:
     | '__root__'
     | '/'
-    | '/_authenticated'
-    | '/auth'
-    | '/_authenticated/exercises'
-    | '/_authenticated/history'
-    | '/_authenticated/report'
-    | '/_authenticated/templates'
-    | '/_authenticated/volume'
-    | '/_authenticated/workout'
+    | '/historico'
+    | '/progresso'
+    | '/ajustes/exercicios'
+    | '/planos/$id'
+    | '/treino/$id'
+    | '/ajustes/'
+    | '/planos/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
-  AuthRoute: typeof AuthRoute
+  HistoricoRoute: typeof HistoricoRoute
+  ProgressoRoute: typeof ProgressoRoute
+  AjustesExerciciosRoute: typeof AjustesExerciciosRoute
+  PlanosIdRoute: typeof PlanosIdRoute
+  TreinoIdRoute: typeof TreinoIdRoute
+  AjustesIndexRoute: typeof AjustesIndexRoute
+  PlanosIndexRoute: typeof PlanosIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -145,90 +143,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated': {
-      id: '/_authenticated'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AuthenticatedRouteRouteImport
+    '/historico': {
+      id: '/historico'
+      path: '/historico'
+      fullPath: '/historico'
+      preLoaderRoute: typeof HistoricoRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/auth': {
-      id: '/auth'
-      path: '/auth'
-      fullPath: '/auth'
-      preLoaderRoute: typeof AuthRouteImport
+    '/progresso': {
+      id: '/progresso'
+      path: '/progresso'
+      fullPath: '/progresso'
+      preLoaderRoute: typeof ProgressoRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/exercises': {
-      id: '/_authenticated/exercises'
-      path: '/exercises'
-      fullPath: '/exercises'
-      preLoaderRoute: typeof AuthenticatedExercisesRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
+    '/ajustes/': {
+      id: '/ajustes/'
+      path: '/ajustes'
+      fullPath: '/ajustes/'
+      preLoaderRoute: typeof AjustesIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/history': {
-      id: '/_authenticated/history'
-      path: '/history'
-      fullPath: '/history'
-      preLoaderRoute: typeof AuthenticatedHistoryRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
+    '/ajustes/exercicios': {
+      id: '/ajustes/exercicios'
+      path: '/ajustes/exercicios'
+      fullPath: '/ajustes/exercicios'
+      preLoaderRoute: typeof AjustesExerciciosRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/report': {
-      id: '/_authenticated/report'
-      path: '/report'
-      fullPath: '/report'
-      preLoaderRoute: typeof AuthenticatedReportRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
+    '/planos/': {
+      id: '/planos/'
+      path: '/planos'
+      fullPath: '/planos/'
+      preLoaderRoute: typeof PlanosIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/templates': {
-      id: '/_authenticated/templates'
-      path: '/templates'
-      fullPath: '/templates'
-      preLoaderRoute: typeof AuthenticatedTemplatesRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
+    '/planos/$id': {
+      id: '/planos/$id'
+      path: '/planos/$id'
+      fullPath: '/planos/$id'
+      preLoaderRoute: typeof PlanosIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/volume': {
-      id: '/_authenticated/volume'
-      path: '/volume'
-      fullPath: '/volume'
-      preLoaderRoute: typeof AuthenticatedVolumeRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/workout': {
-      id: '/_authenticated/workout'
-      path: '/workout'
-      fullPath: '/workout'
-      preLoaderRoute: typeof AuthenticatedWorkoutRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
+    '/treino/$id': {
+      id: '/treino/$id'
+      path: '/treino/$id'
+      fullPath: '/treino/$id'
+      preLoaderRoute: typeof TreinoIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
 
-interface AuthenticatedRouteRouteChildren {
-  AuthenticatedExercisesRoute: typeof AuthenticatedExercisesRoute
-  AuthenticatedHistoryRoute: typeof AuthenticatedHistoryRoute
-  AuthenticatedReportRoute: typeof AuthenticatedReportRoute
-  AuthenticatedTemplatesRoute: typeof AuthenticatedTemplatesRoute
-  AuthenticatedVolumeRoute: typeof AuthenticatedVolumeRoute
-  AuthenticatedWorkoutRoute: typeof AuthenticatedWorkoutRoute
-}
-
-const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
-  AuthenticatedExercisesRoute: AuthenticatedExercisesRoute,
-  AuthenticatedHistoryRoute: AuthenticatedHistoryRoute,
-  AuthenticatedReportRoute: AuthenticatedReportRoute,
-  AuthenticatedTemplatesRoute: AuthenticatedTemplatesRoute,
-  AuthenticatedVolumeRoute: AuthenticatedVolumeRoute,
-  AuthenticatedWorkoutRoute: AuthenticatedWorkoutRoute,
-}
-
-const AuthenticatedRouteRouteWithChildren =
-  AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
-  AuthRoute: AuthRoute,
+  HistoricoRoute: HistoricoRoute,
+  ProgressoRoute: ProgressoRoute,
+  AjustesExerciciosRoute: AjustesExerciciosRoute,
+  PlanosIdRoute: PlanosIdRoute,
+  TreinoIdRoute: TreinoIdRoute,
+  AjustesIndexRoute: AjustesIndexRoute,
+  PlanosIndexRoute: PlanosIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -21,9 +21,6 @@ import {
 } from "@dnd-kit/sortable";
 import { restrictToVerticalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
 import { CSS } from "@dnd-kit/utilities";
-import { useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { persistOrder, type OrderableTable } from "@/lib/db";
 
 type HandleCtx = {
   attributes: DraggableAttributes;
@@ -56,9 +53,6 @@ export function SortableList<T extends { id: string }>({
 
   function onDragStart(_e: DragStartEvent) {
     setActive(true);
-    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-      try { navigator.vibrate?.(10); } catch { /* noop */ }
-    }
   }
   function onDragEnd(e: DragEndEvent) {
     setActive(false);
@@ -138,21 +132,4 @@ function GripIcon() {
       <circle cx="2.5" cy="12" r="1.4" /><circle cx="7.5" cy="12" r="1.4" />
     </svg>
   );
-}
-
-/** Reordena otimisticamente no cache, grava posições e faz rollback em erro. */
-export function useOptimisticReorder<T extends { id: string }>(queryKey: QueryKey, table: OrderableTable) {
-  const qc = useQueryClient();
-  return async (next: T[]) => {
-    const prev = qc.getQueryData<T[]>(queryKey);
-    qc.setQueryData<T[]>(queryKey, next.map((it, i) => ({ ...it, position: i })));
-    try {
-      await persistOrder(table, next.map((i) => i.id));
-    } catch (e: any) {
-      qc.setQueryData(queryKey, prev);
-      toast.error(`não foi possível salvar a ordem: ${e?.message ?? e}`);
-    } finally {
-      qc.invalidateQueries({ queryKey });
-    }
-  };
 }

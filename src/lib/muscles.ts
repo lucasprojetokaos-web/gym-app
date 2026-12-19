@@ -39,7 +39,7 @@ export function asSecondaryGroup(v: string | null | undefined): Exclude<MuscleGr
   return g === "other" ? null : g;
 }
 
-/** Espelho da função SQL suggest_muscle_group. */
+/** Sugere o grupo principal pelo nome do exercício (português ou inglês). */
 export function suggestMuscleGroup(name: string): MuscleGroup {
   const n = name.toLowerCase();
   const t = (re: RegExp) => re.test(n);
@@ -62,7 +62,7 @@ export function suggestMuscleGroup(name: string): MuscleGroup {
   return "other";
 }
 
-/** Espelho da função SQL suggest_secondary_group. */
+/** Sugere um auxiliar típico pelo nome (entra com fator 0,5). */
 export function suggestSecondaryGroup(name: string): Exclude<MuscleGroup, "other"> | null {
   const n = name.toLowerCase();
   const t = (re: RegExp) => re.test(n);
@@ -73,38 +73,27 @@ export function suggestSecondaryGroup(name: string): Exclude<MuscleGroup, "other
   return null;
 }
 
-/** Semana seg–dom contendo a data (strings YYYY-MM-DD, horário local). */
-export function weekRange(anchor: Date): { start: string; end: string; startDate: Date; endDate: Date } {
-  const d = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
-  const dow = (d.getDay() + 6) % 7; // 0 = segunda
-  const startDate = new Date(d);
-  startDate.setDate(d.getDate() - dow);
-  const endDate = new Date(startDate);
-  endDate.setDate(startDate.getDate() + 6);
-  return { start: toYmd(startDate), end: toYmd(endDate), startDate, endDate };
-}
-
-export function toYmd(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-export type VolumeLevel = 0 | 1 | 2 | 3 | 4;
-/** 0 → nada, 1–5 → baixo, 6–9 → moderado, 10–19 → alvo, 20+ → excesso */
+export type VolumeLevel = 0 | 1 | 2 | 3 | 4 | 5;
+/**
+ * Faixas de séries válidas por semana. 10–19 é o alvo usual; 20–30 ainda rende ganhos
+ * (retorno decrescente, Pelland et al. 2026) e só acima de ~30 vira alerta.
+ */
 export function volumeLevel(sets: number): VolumeLevel {
   if (sets <= 0) return 0;
-  if (sets <= 5) return 1;
-  if (sets <= 9) return 2;
-  if (sets <= 19) return 3;
-  return 4;
+  if (sets < 6) return 1;
+  if (sets < 10) return 2;
+  if (sets < 20) return 3;
+  if (sets <= 30) return 4;
+  return 5;
 }
 
 export const LEVEL_LABEL: Record<VolumeLevel, string> = {
   0: "0",
   1: "1–5",
   2: "6–9",
-  3: "10–19",
-  4: "20+",
+  3: "10–19 alvo",
+  4: "20–30 alto",
+  5: "30+ muito alto",
 };
 
 /** Formata séries (inteiras ou fracionadas: 7,5). */
@@ -119,7 +108,7 @@ export type GroupInfo = {
   secondaries: Secondary[];
 };
 
-/** Normaliza a lista de auxiliares vinda do banco (jsonb), com fallback para as colunas antigas. */
+/** Normaliza a lista de auxiliares (formato atual ou do banco antigo, com fallback para as colunas legadas). */
 export function parseSecondaries(
   raw: unknown,
   legacyGroup?: string | null,
@@ -142,30 +131,34 @@ export function parseSecondaries(
   return out;
 }
 
-export function computeWeeklyVolume(
-  exercises: { id: string; name: string }[],
-  validSets: { exercise_id: string }[],
-  infoByName: Map<string, GroupInfo>,
-): { totals: Record<MuscleGroup, number>; unclassified: { name: string; sets: number }[] } {
-  const totals = Object.fromEntries(MUSCLE_GROUPS.map((g) => [g, 0])) as Record<MuscleGroup, number>;
-  const exGroup = new Map<string, { name: string } & GroupInfo>();
-  for (const ex of exercises) {
-    const info = infoByName.get(ex.name.toLowerCase()) ?? { group: "other" as MuscleGroup, secondaries: [] };
-    exGroup.set(ex.id, { name: ex.name, ...info });
-  }
+/** Soma séries por grupo: 1 para o grupo principal, a fração para cada auxiliar. */
+export function computeVolume(
+  setNameKeys: string[],
+  infoByKey: Map<string, GroupInfo & { name?: string }>,
+): { totals: Record<MuscleGroup, number>; direct: Record<MuscleGroup, number>; unclassified: { name: string; sets: number }[] } {
+  const zero = () => Object.fromEntries(MUSCLE_GROUPS.map((g) => [g, 0])) as Record<MuscleGroup, number>;
+  const totals = zero();
+  const direct = zero();
   const unc = new Map<string, number>();
-  for (const s of validSets) {
-    const info = exGroup.get(s.exercise_id);
-    if (!info) continue;
+  for (const key of setNameKeys) {
+    const info = infoByKey.get(key) ?? { group: "other" as MuscleGroup, secondaries: [] };
     totals[info.group] += 1;
+    direct[info.group] += 1;
     for (const sec of info.secondaries) {
       if (sec.group !== info.group && sec.factor > 0) totals[sec.group] += sec.factor;
     }
-    if (info.group === "other") unc.set(info.name, (unc.get(info.name) ?? 0) + 1);
+    if (info.group === "other") {
+      const name = info.name ?? key;
+      unc.set(name, (unc.get(name) ?? 0) + 1);
+    }
   }
   for (const g of MUSCLE_GROUPS) totals[g] = Math.round(totals[g] * 100) / 100;
   return {
     totals,
+    direct,
     unclassified: [...unc.entries()].map(([name, sets]) => ({ name, sets })).sort((a, b) => b.sets - a.sets),
   };
 }
+
+/** Grupos de exercícios isolados: progressão sugerida em passos menores. */
+export const SMALL_GROUPS: MuscleGroup[] = ["biceps", "triceps", "side_delts", "rear_delts", "forearms", "calves", "abs"];
